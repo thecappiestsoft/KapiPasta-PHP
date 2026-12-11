@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-/* Bundle the course into ONE self-contained HTML file: dist/kapipasta-bazy-danych.html
+/* Bundle the course into ONE self-contained HTML file: dist/kapipasta-php.html
    (handy for sharing as a single file or hosting where only one file is allowed).
-   All scripts and styles from index.html are inlined: the KapiSQL engine, KapiPHP, the Python shim,
-   the E/R designer and the course data. Python itself (Pyodide) still loads from a CDN on first use.
+   All scripts and styles from index.html are inlined: the KapiPHP interpreter, the KapiSQL engine
+   and the course data.
    Usage: node tools/build.js && node tools/bundle.js                                              */
 const fs = require('fs'), path = require('path');
 const ROOT = path.join(__dirname, '..');
@@ -12,6 +12,6 @@ let html = read('index.html');
 html = html.replace(/<link rel="stylesheet" href="(?!https?:)([^"?]+)(?:\?[^"]*)?">/g, (_, f) => '<style>\n' + read(f) + '\n</style>');
 html = html.replace(/<script src="(?!https?:)([^"?]+)(?:\?[^"]*)?"><\/script>/g, (_, f) => inline(f));
 fs.mkdirSync(path.join(ROOT, 'dist'), { recursive: true });
-const out = path.join(ROOT, 'dist', 'kapipasta-bazy-danych.html');
+const out = path.join(ROOT, 'dist', 'kapipasta-php.html');
 fs.writeFileSync(out, html);
 console.log('written', path.relative(ROOT, out), Math.round(html.length / 1024) + ' KB');

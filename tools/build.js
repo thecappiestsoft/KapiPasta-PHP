@@ -20,7 +20,7 @@ const ARGS = process.argv.slice(2);
 const opt = k => { const a = ARGS.find(x => x === '--' + k || x.startsWith('--' + k + '=')); return a ? (a.includes('=') ? a.split('=')[1] : true) : null; };
 const ONLY = opt('only'), FAST = !!opt('fast'), CHECKONLY = !!opt('check');
 const LGS = FAST ? ['pl'] : ['pl', 'en'];
-const CID = 'sql';
+const CID = 'php';
 const problems = []; const P = (w, m) => problems.push(`${w}: ${m}`);
 
 /* ---------- wczytanie treści ---------- */

@@ -22,10 +22,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      # Python jest potrzebny do sprawdzania zadań z mysql.connector (tools/pyrun.js uruchamia python3).
       - name: Build and verify all content
         run: node tools/build.js --check
       - name: Single-file bundle
