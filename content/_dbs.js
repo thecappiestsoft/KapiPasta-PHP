@@ -250,3 +250,57 @@ INSERT INTO lowisko (ryby_id, akwen, wojewodztwo, rodzaj) VALUES
 (4, 'Wisła', 'małopolskie', 2), (5, 'Zalew Wiślany', 'pomorskie', 3), (6, 'Dunajec', 'małopolskie', 2), (1, 'Jezioro Śniardwy', 'warmińsko-mazurskie', 1),
 (3, 'Jezioro Wigry', 'podlaskie', 1), (7, 'Staw Rybny', 'śląskie', 4), (8, 'Odra', 'opolskie', 2);
 `);
+
+// Bazy przygód kursu PHP: stacje pogodowe i filharmonia
+DICT_ADD({ pogoda: 'weather', filharmonia: 'philharmonic', stacja_id: 'station_id', wysokosc: 'altitude', koncert_id: 'concert_id', kompozytor: 'composer', sala: 'hall', miejsca: 'seats', liczba_biletow: 'tickets_count' });
+DBDEF('pogoda', `
+CREATE DATABASE pogoda;
+USE pogoda;
+CREATE TABLE stacje (
+  id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  nazwa VARCHAR(30) NOT NULL,
+  wojewodztwo VARCHAR(30) NOT NULL,
+  wysokosc SMALLINT NOT NULL
+);
+CREATE TABLE pomiary (
+  id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  stacja_id INT UNSIGNED NOT NULL,
+  data DATE NOT NULL,
+  temp DECIMAL(4,1) NOT NULL,
+  opady DECIMAL(4,1) NOT NULL DEFAULT 0,
+  wiatr TINYINT UNSIGNED NOT NULL,
+  FOREIGN KEY (stacja_id) REFERENCES stacje(id)
+);
+INSERT INTO stacje (nazwa, wojewodztwo, wysokosc) VALUES
+('Hel', 'pomorskie', 1), ('Łeba', 'pomorskie', 2), ('Śnieżka', 'dolnośląskie', 1603), ('Kraków', 'małopolskie', 237), ('Suwałki', 'podlaskie', 184);
+INSERT INTO pomiary (stacja_id, data, temp, opady, wiatr) VALUES
+(1, '2026-06-13', 16.5, 0, 18), (2, '2026-06-13', 15.8, 1.2, 22), (3, '2026-06-13', 4.5, 6.0, 64), (4, '2026-06-13', 22.1, 0, 7), (5, '2026-06-13', 18.0, 0.4, 12),
+(1, '2026-06-14', 17.5, 0, 25), (2, '2026-06-14', 16.0, 0, 20), (3, '2026-06-14', 6.5, 2.5, 48), (4, '2026-06-14', 24.3, 3.8, 9), (5, '2026-06-14', 19.2, 0, 10),
+(1, '2026-06-15', 18.2, 0.2, 14), (3, '2026-06-15', 8.0, 0, 35), (4, '2026-06-15', 25.6, 0, 5);
+`);
+DBDEF('filharmonia', `
+CREATE DATABASE filharmonia;
+USE filharmonia;
+CREATE TABLE koncerty (
+  id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  tytul VARCHAR(60) NOT NULL,
+  kompozytor VARCHAR(40) NOT NULL,
+  data DATE NOT NULL,
+  sala VARCHAR(20) NOT NULL,
+  cena DECIMAL(6,2) NOT NULL,
+  miejsca SMALLINT UNSIGNED NOT NULL
+);
+CREATE TABLE bilety (
+  id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  koncert_id INT UNSIGNED NOT NULL,
+  imie VARCHAR(30) NOT NULL,
+  nazwisko VARCHAR(40) NOT NULL,
+  liczba_biletow TINYINT UNSIGNED NOT NULL,
+  FOREIGN KEY (koncert_id) REFERENCES koncerty(id)
+);
+INSERT INTO koncerty (tytul, kompozytor, data, sala, cena, miejsca) VALUES
+('Cztery pory roku', 'Vivaldi', '2026-06-20', 'Duża', 90.00, 400), ('Nokturny', 'Chopin', '2026-06-27', 'Kameralna', 70.00, 120),
+('Halka', 'Moniuszko', '2026-07-04', 'Duża', 120.00, 400), ('Bolero', 'Ravel', '2026-07-11', 'Duża', 85.00, 400), ('Kwartety smyczkowe', 'Beethoven', '2026-07-18', 'Kameralna', 60.00, 120);
+INSERT INTO bilety (koncert_id, imie, nazwisko, liczba_biletow) VALUES
+(1, 'Anna', 'Kowalska', 2), (1, 'Piotr', 'Nowak', 4), (2, 'Ewa', 'Wiśniewska', 1), (3, 'Jan', 'Zieliński', 3), (1, 'Ola', 'Mazur', 2), (4, 'Marek', 'Lis', 5), (2, 'Kasia', 'Wójcik', 2);
+`);
