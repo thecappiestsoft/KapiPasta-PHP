@@ -1,0 +1,32 @@
+name: verify
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      # Repozytorium używa skrótów SHA-256 – actions/checkout zakłada SHA-1 i nie umie go pobrać,
+      # więc pobieramy kod ręcznie (git sam rozpoznaje format przy fetch do repo SHA-256).
+      - name: Checkout (SHA-256 repo)
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git fetch -q --depth=1 origin "${GITHUB_REF}"
+          git checkout -q FETCH_HEAD
+          git log -1 --format='%H %s'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      # Python jest potrzebny do sprawdzania zadań z mysql.connector (tools/pyrun.js uruchamia python3).
+      - name: Build and verify all content
+        run: node tools/build.js --check
+      - name: Single-file bundle
+        run: node tools/build.js && node tools/bundle.js

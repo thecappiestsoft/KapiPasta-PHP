@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>KapiER – Projektant diagramów E/R</title>
+  <link rel="stylesheet" href="er.css">
+  <style>html, body { margin: 0; height: 100%; } #app { height: 100vh; } .top { display: flex; gap: 10px; align-items: center; padding: 6px 10px; background: #1e3a8a; color: #fff; font: 600 14px Inter, Segoe UI, Arial, sans-serif; } .top select { font: inherit; } .top .sp { flex: 1; } #wrap { height: calc(100vh - 34px); }</style>
+</head>
+<body>
+  <div class="top">🧩 KapiER <span class="sp"></span><label>🌐 <select id="lang"><option value="pl">PL</option><option value="en">EN</option></select></label></div>
+  <div id="wrap"></div>
+  <!-- KapiSQL (opcjonalnie): „Wczytaj z CREATE TABLE” -->
+  <script src="../js/sql/parse.js"></script><script src="../js/sql/values.js"></script><script src="../js/sql/engine.js"></script><script src="../js/sql/ddl.js"></script>
+  <script src="er.js"></script>
+  <script>
+    const sel = document.getElementById('lang');
+    sel.value = localStorage.getItem('kapier-lang') || (navigator.language || 'pl').slice(0, 2) === 'pl' ? (localStorage.getItem('kapier-lang') || 'pl') : 'en';
+    const start = () => { document.getElementById('wrap').innerHTML = ''; ER.mount(document.getElementById('wrap'), { lang: sel.value, dark: matchMedia('(prefers-color-scheme: dark)').matches }); document.documentElement.lang = sel.value; };
+    sel.onchange = () => { localStorage.setItem('kapier-lang', sel.value); start(); };
+    start();
+  </script>
+</body>
+</html>
