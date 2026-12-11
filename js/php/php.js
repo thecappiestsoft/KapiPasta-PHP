@@ -212,9 +212,10 @@ function parse(src) {
   function bor() { let a = band(); while (isO('|')) { p++; a = { k: 'bin', op: '|', a, b: band() }; } return a; }
   function band() { let a = eq(); while (isO('&') ) { p++; a = { k: 'bin', op: '&', a, b: eq() }; } return a; }
   function eq() { let a = rel(); while (['==', '!=', '===', '!==', '<>', '<=>'].some(o => isO(o))) { const op = T[p++].v; a = { k: 'bin', op: op === '<>' ? '!=' : op, a, b: rel() }; } return a; }
-  function rel() { let a = shift(); while (['<', '>', '<=', '>='].some(o => isO(o))) { const op = T[p++].v; a = { k: 'bin', op, a, b: shift() }; } return a; }
+  function rel() { let a = concat(); while (['<', '>', '<=', '>='].some(o => isO(o))) { const op = T[p++].v; a = { k: 'bin', op, a, b: concat() }; } return a; }
+  function concat() { let a = shift(); while (isO('.')) { p++; a = { k: 'bin', op: '.', a, b: shift() }; } return a; }
   function shift() { let a = add(); while (isO('<<') || isO('>>')) { const op = T[p++].v; a = { k: 'bin', op, a, b: add() }; } return a; }
-  function add() { let a = mul(); while (isO('+') || isO('-') || isO('.')) { const op = T[p++].v; a = { k: 'bin', op, a, b: mul() }; } return a; }
+  function add() { let a = mul(); while (isO('+') || isO('-')) { const op = T[p++].v; a = { k: 'bin', op, a, b: mul() }; } return a; }
   function mul() { let a = inst(); while (isO('*') || isO('/') || isO('%')) { const op = T[p++].v; a = { k: 'bin', op, a, b: inst() }; } return a; }
   function inst() { let a = unary(); while (isW('instanceof')) { p++; const c = T[p++].v; a = { k: 'instof', a, c }; } return a; }
   function unary() {
