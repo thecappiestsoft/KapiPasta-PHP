@@ -739,10 +739,71 @@ function run(code, o = {}) {
     if (c === 'mysqli') return mysqliConnect(args[0], args[1], args[2], args[3]);
     if (c in BUILTIN_EXC && c !== 'mysqli_sql_exception') { const ob = excMethods(new PObj(EXC_NAME[c] || cls, { message: toStr(args[0] ?? ''), code: args[1] || 0, line: curLine })); ob.id = ++objId; return ob; }
     if (c === 'stdclass') return new PObj('stdClass', {});
-    if (c === 'datetime') { const t = args[0] ? K.parseDT(toStr(args[0])) || srvNow() : srvNow(); const o2 = new PObj('DateTime', {}); o2.methods = { format: a => phpDate(toStr(a[0].v), t) }; return o2; }
+    if (c === 'datetime' || c === 'datetimeimmutable') { const src = args[0] === undefined || args[0] === null ? 'now' : toStr(args[0]); const ts = relTime(src || 'now', nowTs()); if (ts === false) throw fatal(`Uncaught Exception: DateTime::__construct(): Failed to parse time string (${src}) at position 0 (${src[0] || ''}): The timezone could not be found in the database`); return mkDateTime(ts, c === 'datetime' ? 'DateTime' : 'DateTimeImmutable'); }
+    if (c === 'dateinterval') return mkInterval(toStr(args[0]));
     throw fatal(`Uncaught Error: Class "${cls}" not found`);
   }
   const srvNow = () => (srv ? srv.now() : K.parseDT('2026-06-15 10:00:00'));
+  /* ---------- daty: strtotime z formatami względnymi, DateTime, DateInterval ---------- */
+  const tsOf = t => Math.floor(Date.UTC(t.y, t.mo - 1, t.d, t.h || 0, t.mi || 0, t.s || 0) / 1000);
+  const nowTs = () => tsOf(srvNow());
+  function relTime(str, base) {
+    let s = String(str).trim().toLowerCase(); let d = new Date(base * 1000);
+    const m0 = /^(\d{4}-\d{1,2}-\d{1,2}(?:[ t]\d{1,2}:\d{2}(?::\d{2})?)?|\d{1,2}\.\d{1,2}\.\d{4})/.exec(s);
+    if (m0) { let src = m0[1]; const pm = /^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec(src); if (pm) src = `${pm[3]}-${pm[2]}-${pm[1]}`; const t = K.parseDT(src.replace('t', ' ')); if (!t) return false; d = new Date(tsOf(t) * 1000); s = s.slice(m0[1].length).trim(); }
+    const U = { sec: 1, second: 1, min: 60, minute: 60, hour: 3600, day: 86400, week: 604800, fortnight: 1209600 };
+    const WD = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+    const midnight = () => d.setUTCHours(0, 0, 0, 0);
+    while (s) {
+      let m;
+      if ((m = /^(now)\b/.exec(s))) { }
+      else if ((m = /^(today|midnight)\b/.exec(s))) midnight();
+      else if ((m = /^noon\b/.exec(s))) d.setUTCHours(12, 0, 0, 0);
+      else if ((m = /^tomorrow\b/.exec(s))) { midnight(); d.setUTCDate(d.getUTCDate() + 1); }
+      else if ((m = /^yesterday\b/.exec(s))) { midnight(); d.setUTCDate(d.getUTCDate() - 1); }
+      else if ((m = /^(first|last) day of (next|last|previous|this) month\b/.exec(s))) { const k = m[2] === 'next' ? 1 : m[2] === 'this' ? 0 : -1; d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() + k); if (m[1] === 'last') d.setUTCDate(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate()); midnight(); }
+      else if ((m = /^(next|last|previous|this)?\s*(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/.exec(s))) { const w = WD.indexOf(m[2]); const cur = d.getUTCDay(); let diff = w - cur; if (m[1] === 'next') { if (diff <= 0) diff += 7; } else if (m[1] === 'last' || m[1] === 'previous') { if (diff >= 0) diff -= 7; } else if (diff < 0) diff += 7; midnight(); d.setUTCDate(d.getUTCDate() + diff); }
+      else if ((m = /^(next|last) (day|week|month|year)\b/.exec(s))) { const n = m[1] === 'next' ? 1 : -1; if (m[2] === 'month') d.setUTCMonth(d.getUTCMonth() + n); else if (m[2] === 'year') d.setUTCFullYear(d.getUTCFullYear() + n); else d.setTime(d.getTime() + n * U[m[2]] * 1000); }
+      else if ((m = /^([+-]?\s*\d+)\s*(sec|second|min|minute|hour|day|week|fortnight|month|year)s?(\s+ago)?\b/.exec(s))) { let n = parseInt(m[1].replace(/\s/g, ''), 10); if (m[3]) n = -n; if (m[2] === 'month') d.setUTCMonth(d.getUTCMonth() + n); else if (m[2] === 'year') d.setUTCFullYear(d.getUTCFullYear() + n); else d.setTime(d.getTime() + n * U[m[2]] * 1000); }
+      else if ((m = /^(\d{1,2}):(\d{2})(?::(\d{2}))?\b/.exec(s))) d.setUTCHours(+m[1], +m[2], +(m[3] || 0), 0);
+      else return false;
+      s = s.slice(m[0].length).trim();
+    }
+    return Math.floor(d.getTime() / 1000);
+  }
+  const compOf = ts => { const d = new Date(ts * 1000); return { y: d.getUTCFullYear(), mo: d.getUTCMonth() + 1, d: d.getUTCDate(), h: d.getUTCHours(), mi: d.getUTCMinutes(), s: d.getUTCSeconds() }; };
+  function mkInterval(spec) {
+    const iv = new PObj('DateInterval', { y: 0, m: 0, d: 0, h: 0, i: 0, s: 0, f: fl(0), invert: 0, days: false }); iv.id = ++objId;
+    if (spec) { const m = /^P(?:(\d+)Y)?(?:(\d+)M)?(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/.exec(spec); if (!m) throw fatal(`Uncaught Exception: DateInterval::__construct(): Unknown or bad format (${spec})`); iv.p.y = +(m[1] || 0); iv.p.m = +(m[2] || 0); iv.p.d = +(m[4] || 0) + 7 * +(m[3] || 0); iv.p.h = +(m[5] || 0); iv.p.i = +(m[6] || 0); iv.p.s = +(m[7] || 0); }
+    iv.methods = { format: a => toStr(a[0].v).replace(/%([%aRrYyMmDdHhIiSs])/g, (x, c) => ({ '%': '%', a: iv.p.days === false ? '(unknown)' : String(iv.p.days), R: iv.p.invert ? '-' : '+', r: iv.p.invert ? '-' : '', Y: String(iv.p.y).padStart(4, '0'), y: String(iv.p.y), M: String(iv.p.m).padStart(2, '0'), m: String(iv.p.m), D: String(iv.p.d).padStart(2, '0'), d: String(iv.p.d), H: String(iv.p.h).padStart(2, '0'), h: String(iv.p.h), I: String(iv.p.i).padStart(2, '0'), i: String(iv.p.i), S: String(iv.p.s).padStart(2, '0'), s: String(iv.p.s) })[c]) };
+    return iv;
+  }
+  function addInterval(ts, iv, sign) { const d = new Date(ts * 1000); const k = sign * (iv.p.invert ? -1 : 1); d.setUTCFullYear(d.getUTCFullYear() + k * iv.p.y); d.setUTCMonth(d.getUTCMonth() + k * iv.p.m); d.setUTCDate(d.getUTCDate() + k * iv.p.d); d.setTime(d.getTime() + k * (iv.p.h * 3600 + iv.p.i * 60 + iv.p.s) * 1000); return Math.floor(d.getTime() / 1000); }
+  function diffTs(a, b) {
+    const iv = mkInterval(null); let x = a, y = b; if (b < a) { iv.p.invert = 1; x = b; y = a; }
+    const A = compOf(x), B = compOf(y);
+    let yy = B.y - A.y, mm = B.mo - A.mo, dd = B.d - A.d, hh = B.h - A.h, ii = B.mi - A.mi, ss = B.s - A.s;
+    if (ss < 0) { ss += 60; ii--; } if (ii < 0) { ii += 60; hh--; } if (hh < 0) { hh += 24; dd--; }
+    if (dd < 0) { dd += new Date(Date.UTC(B.y, B.mo - 1, 0)).getUTCDate(); mm--; } if (mm < 0) { mm += 12; yy--; }
+    Object.assign(iv.p, { y: yy, m: mm, d: dd, h: hh, i: ii, s: ss, days: Math.floor((y - x) / 86400) });
+    return iv;
+  }
+  function mkDateTime(ts, cls = 'DateTime') {
+    const o2 = new PObj(cls, {}); o2.id = ++objId; o2.ts = ts; const self = () => o2;
+    const imm = cls === 'DateTimeImmutable'; const ret = nts => { if (imm) return mkDateTime(nts, cls); o2.ts = nts; return o2; };
+    o2.methods = {
+      format: a => phpDate(toStr(a[0].v), compOf(o2.ts)),
+      gettimestamp: () => o2.ts,
+      modify: a => { const r = relTime(toStr(a[0].v), o2.ts); if (r === false) { notice('Warning', `DateTime::modify(): Failed to parse time string (${toStr(a[0].v)}) at position 0`); return false; } return ret(r); },
+      add: a => ret(addInterval(o2.ts, a[0].v, 1)), sub: a => ret(addInterval(o2.ts, a[0].v, -1)),
+      diff: a => diffTs(o2.ts, a[0].v.ts),
+      setdate: a => { const c = compOf(o2.ts); return ret(tsOf({ y: numOf(a[0].v), mo: numOf(a[1].v), d: numOf(a[2].v), h: c.h, mi: c.mi, s: c.s })); },
+      settime: a => { const c = compOf(o2.ts); return ret(tsOf({ y: c.y, mo: c.mo, d: c.d, h: numOf(a[0].v), mi: numOf(a[1].v), s: a[2] ? numOf(a[2].v) : 0 })); },
+    };
+    o2.p = {}; o2.getter = n => (n === 'date' ? phpDate('Y-m-d H:i:s.000000', compOf(o2.ts)) : undefined);
+    return o2;
+  }
+
 
   /* ---------- mysqli ---------- */
   let lastConn = null;
@@ -826,7 +887,7 @@ function run(code, o = {}) {
     let out = '';
     for (let i = 0; i < f.length; i++) {
       const c = f[i]; if (c === '\\') { out += f[++i] || ''; continue; }
-      out += ({ d: pad(t.d), j: String(t.d), D: D[wd], l: L[wd], N: String(wd || 7), w: String(wd), m: pad(t.mo), n: String(t.mo), M: M[t.mo - 1].slice(0, 3), F: M[t.mo - 1], Y: String(t.y), y: pad(t.y % 100), H: pad(t.h || 0), G: String(t.h || 0), i: pad(t.mi || 0), s: pad(t.s || 0), A: (t.h || 0) < 12 ? 'AM' : 'PM', a: (t.h || 0) < 12 ? 'am' : 'pm', t: String(new Date(Date.UTC(t.y, t.mo, 0)).getUTCDate()), L: String(+((t.y % 4 === 0 && t.y % 100 !== 0) || t.y % 400 === 0)), U: String(Math.floor(Date.UTC(t.y, t.mo - 1, t.d, t.h || 0, t.mi || 0, t.s || 0) / 1000)), z: String(Math.floor((Date.UTC(t.y, t.mo - 1, t.d) - Date.UTC(t.y, 0, 1)) / 864e5)) })[c] ?? c;
+      out += ({ d: pad(t.d), j: String(t.d), D: D[wd], l: L[wd], N: String(wd || 7), w: String(wd), m: pad(t.mo), n: String(t.mo), M: M[t.mo - 1].slice(0, 3), F: M[t.mo - 1], Y: String(t.y), y: pad(t.y % 100), H: pad(t.h || 0), G: String(t.h || 0), i: pad(t.mi || 0), s: pad(t.s || 0), W: (() => { const d0 = new Date(Date.UTC(t.y, t.mo - 1, t.d)); const day = (d0.getUTCDay() + 6) % 7; d0.setUTCDate(d0.getUTCDate() - day + 3); const fy = new Date(Date.UTC(d0.getUTCFullYear(), 0, 4)); return pad(1 + Math.round(((d0 - fy) / 864e5 - 3 + ((fy.getUTCDay() + 6) % 7)) / 7)); })(), U: String(Math.floor(Date.UTC(t.y, t.mo - 1, t.d, t.h || 0, t.mi || 0, t.s || 0) / 1000)), A: (t.h || 0) < 12 ? 'AM' : 'PM', a: (t.h || 0) < 12 ? 'am' : 'pm', t: String(new Date(Date.UTC(t.y, t.mo, 0)).getUTCDate()), L: String(+((t.y % 4 === 0 && t.y % 100 !== 0) || t.y % 400 === 0)), U: String(Math.floor(Date.UTC(t.y, t.mo - 1, t.d, t.h || 0, t.mi || 0, t.s || 0) / 1000)), z: String(Math.floor((Date.UTC(t.y, t.mo - 1, t.d) - Date.UTC(t.y, 0, 1)) / 864e5)) })[c] ?? c;
     }
     return out;
   }
@@ -932,7 +993,7 @@ function run(code, o = {}) {
     date: a => { const ts = a[1] ? fromTs(numOf(toNum(a[1].v))) : srvNow(); return phpDate(toStr(a[0].v), ts); },
     time: () => Math.floor(Date.UTC(srvNow().y, srvNow().mo - 1, srvNow().d, srvNow().h, srvNow().mi, srvNow().s) / 1000),
     mktime: a => { const n = srvNow(); const g = (i, d) => (a[i] ? numOf(toNum(a[i].v)) : d); return Math.floor(Date.UTC(g(5, n.y), g(3, n.mo) - 1, g(4, n.d), g(0, n.h), g(1, n.mi), g(2, n.s)) / 1000); },
-    strtotime: a => { const t = K.parseDT(toStr(a[0].v)); return t ? Math.floor(Date.UTC(t.y, t.mo - 1, t.d, t.h, t.mi, t.s) / 1000) : false; },
+    strtotime: a => relTime(toStr(a[0].v), a[1] ? numOf(toNum(a[1].v)) : nowTs()),
     checkdate: a => { const m = numOf(a[0].v), d = numOf(a[1].v), y = numOf(a[2].v); return m >= 1 && m <= 12 && d >= 1 && d <= new Date(Date.UTC(y, m, 0)).getUTCDate(); },
     date_default_timezone_set: () => true, error_reporting: () => 32767, ini_set: () => false, set_time_limit: () => true, header: () => null, session_start: () => true, ob_start: () => true, mysqli_report: () => true, setlocale: () => 'pl_PL',
     print_r: a => { const s = printR(a[0].v); if (a[1] && truthy(a[1].v)) return s; echo(s); return true; }, var_dump: a => { a.forEach(x => echo(varDump(x.v))); return null; },
