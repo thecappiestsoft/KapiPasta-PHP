@@ -153,7 +153,10 @@ function taskKey(spec, code, o) {
   if (lang === 'php') {
     const run = runPhp(code, Object.assign({}, o, { db: spec.db, post: spec.post, get: spec.get, reqs: spec.reqs, session: spec.session, cookie: spec.cookie, fs: spec.fs, files: spec.files }));
     if (spec.mode === 'state') { const db = spec.use || (spec.db && spec.db[0]); const probes = spec.probe || defaultProbes(run.srv, db); return { key: probes.map(p => phpProbe(run, p) ?? probe(run.srv, p, db)).join('\n') + (spec.out ? '\n' + pageText(run.html, o.lg) : ''), html: run.html, err: run.err, run }; }
-    return { key: spec.mode === 'html' ? htmlShape(run.html) : pageText(run.html, o.lg), html: run.html, err: run.err, run };
+    const pg = h => (spec.mode === 'html' ? htmlShape(h) : pageText(h, o.lg));
+    let key = run.pages.length > 1 ? run.pages.map(pg).join('\n‖\n') : pg(run.html);
+    const extra = (spec.probe || []).filter(p => p !== 'pages'); if (extra.length) key += '\n' + extra.map(p => phpProbe(run, p) ?? probe(run.srv, p, spec.use || (spec.db && spec.db[0]))).join('\n');
+    return { key, html: run.html, err: run.err, run };
   }
   if (lang === 'cli') {
     const run = runCli(code, Object.assign({}, o, { db: spec.db, files: spec.files, inMysql: spec.inMysql, use: spec.use }));
@@ -163,5 +166,5 @@ function taskKey(spec, code, o) {
   }
   throw new Error('lang ' + lang);
 }
-G.KCHK = { freshServer, runSql, runPhp, runCli, probe, defaultProbes, resKey, visibleText, pageText, htmlShape, taskKey, hasOrder, CLOCK, SRV_CACHE };
+G.KCHK = { freshServer, runSql, runPhp, runCli, probe, phpProbe, defaultProbes, resKey, visibleText, pageText, htmlShape, taskKey, hasOrder, CLOCK, SRV_CACHE };
 })(typeof window !== 'undefined' ? window : globalThis);
