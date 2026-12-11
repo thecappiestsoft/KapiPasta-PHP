@@ -437,7 +437,12 @@ function run(code, o = {}) {
     if ((types.includes('int') || types.includes('float')) && typeof v === 'boolean') return types.includes('int') ? +v : fl(+v);
     throw fatal(`Uncaught TypeError: ${what(typeName(v))}`);
   }
+  let depth = 0;
   function callUser(fn, args, line, ctx) {
+    if (++depth > 300) { depth = 0; throw fatal('Allowed memory size of 134217728 bytes exhausted (tried to allocate 262144 bytes)', line); }
+    try { return callUser0(fn, args, line, ctx); } finally { depth = Math.max(0, depth - 1); }
+  }
+  function callUser0(fn, args, line, ctx) {
     ctx = ctx || fn.ctx || {};
     const scope = { vars: new Map(), statics: fn.__statics || (fn.__statics = new Map()), fname: fn.name, thisObj: ctx.thisObj || null, cls: ctx.cls || null, lateCls: ctx.lateCls || ctx.cls || null };
     if (fn.closureVars) for (const [k, v] of fn.closureVars) scope.vars.set(k, v);
@@ -1081,6 +1086,7 @@ function run(code, o = {}) {
     else if (x instanceof PhpError) { const ln = x.line || curLine; echo(`<br />\n<b>Fatal error</b>:  ${x.message}${/^Uncaught/.test(x.message) ? ` in ${file}:${ln}\nStack trace:\n#0 {main}\n  thrown` : ''} in <b>${file}</b> on line <b>${ln}</b><br />\n`); err = { kind: 'fatal', msg: x.message, line: ln, sql: x.cls === 'mysqli_sql_exception' }; }
     else if (x instanceof Brk || x instanceof Cont) { echo(`<br />\n<b>Fatal error</b>:  'break' not in the 'loop' or 'switch' context in <b>${file}</b> on line <b>${curLine}</b><br />\n`); err = { kind: 'fatal', msg: 'break', line: curLine }; }
     else if (x instanceof Ret) { }
+    else if (x instanceof RangeError) { echo(`<br />\n<b>Fatal error</b>:  Allowed memory size of 134217728 bytes exhausted (tried to allocate 262144 bytes) in <b>${file}</b> on line <b>${curLine}</b><br />\n`); err = { kind: 'fatal', msg: 'memory', line: curLine }; }
     else throw x;
   }
   const html = out.join('');

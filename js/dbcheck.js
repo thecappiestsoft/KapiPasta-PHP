@@ -126,7 +126,7 @@ function visibleText(html) {
 // tekst strony z komunikatami PHP w skróconej postaci: „Warning: Undefined variable $x (linia 3)”
 function pageText(html, lg) {
   lg = lg || (G.S && G.S.lang) || 'pl';
-  const h = String(html).replace(/<br \/>\n<b>([A-Za-z ]+)<\/b>:\s+([\s\S]*?) in <b>[^<]*<\/b> on line <b>(\d+)<\/b><br \/>\n/g, (m, kind, msg, ln) => `<br>[${kind}: ${msg.replace(/ in C:\\[^\n]*:\d+\nStack trace:[\s\S]*?thrown$/, '').trim()} (${lg === 'en' ? 'line' : 'linia'} ${ln})]<br>`);
+  const h = String(html).replace(/<br \/>\n<b>([A-Za-z ]+)<\/b>:\s+([\s\S]*?) in <b>[^<]*<\/b> on line <b>(\d+)<\/b><br \/>\n/g, (m, kind, msg, ln) => `<br>[${kind}: ${msg.replace(/^([\s\S]*) in C:\\[^\n]*?:\d+\nStack trace:[\s\S]*thrown$/, '$1').replace(/C:\\xampp\\htdocs\\kapi\\/g, '').trim()} (${lg === 'en' ? 'line' : 'linia'} ${ln})]<br>`);
   return visibleText(h);
 }
 // HTML strukturalnie: nazwy znaczników i tekst (do zadań, w których liczy się tabela HTML)
