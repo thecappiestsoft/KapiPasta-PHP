@@ -10,7 +10,7 @@ class PArr {
   constructor() { this.m = new Map(); this.next = 0; }
   static from(list) { const a = new PArr(); list.forEach(v => a.push(v)); return a; }
   static assoc(o) { const a = new PArr(); for (const [k, v] of Object.entries(o)) a.set(k, v); return a; }
-  key(k) { if (typeof k === 'boolean') return +k; if (k === null || k === undefined) return ''; if (typeof k === 'number') return Math.trunc(k); if (typeof k === 'string' && /^(0|-?[1-9]\d*)$/.test(k) && Math.abs(+k) < 2 ** 53) return +k; return String(k); }
+  key(k) { if (k && typeof k === 'object' && 'f' in k) k = Math.trunc(k.f); if (typeof k === 'boolean') return +k; if (k === null || k === undefined) return ''; if (typeof k === 'number') return Math.trunc(k); if (typeof k === 'string' && /^(0|-?[1-9]\d*)$/.test(k) && Math.abs(+k) < 2 ** 53) return +k; return String(k); }
   set(k, v) { k = this.key(k); this.m.set(k, v); if (typeof k === 'number' && k >= this.next) this.next = k + 1; }
   push(v) { this.m.set(this.next, v); this.next++; }
   get(k) { return this.m.get(this.key(k)); }
@@ -285,7 +285,7 @@ function parse(src) {
       if (c === '{' && s[i + 1] === '$') { let depth = 0, j = i; for (; j < s.length; j++) { if (s[j] === '{') depth++; else if (s[j] === '}') { depth--; if (!depth) break; } } flush(); const sub = parse('<?php ' + s.slice(i + 1, j) + ';'); parts.push(sub.body[0].e); i = j + 1; continue; }
       if (c === '$' && /[A-Za-z_\u0080-\uffff]/.test(s[i + 1] || '')) {
         flush(); const m = /^\$([A-Za-z_\u0080-\uffff][\w\u0080-\uffff]*)/.exec(s.slice(i)); let node = { k: 'var', n: m[1], line }; i += m[0].length;
-        if (s[i] === '[') { const e = s.indexOf(']', i); let key = s.slice(i + 1, e); let kn; if (/^-?\d+$/.test(key)) kn = { k: 'lit', v: +key }; else if (key[0] === '$') kn = { k: 'var', n: key.slice(1) }; else kn = { k: 'lit', v: key.replace(/^'|'$/g, '') }; node = { k: 'idx', a: node, i: kn }; i = e + 1; }
+        if (s[i] === '[') { const e = s.indexOf(']', i); let key = s.slice(i + 1, e); if (/^['"]/.test(key)) throw new PhpError('parse', 'syntax error, unexpected string content "", expecting "-" or identifier or variable or number', line); let kn; if (/^-?\d+$/.test(key)) kn = { k: 'lit', v: +key }; else if (key[0] === '$') kn = { k: 'var', n: key.slice(1) }; else kn = { k: 'lit', v: key.replace(/^'|'$/g, '') }; node = { k: 'idx', a: node, i: kn }; i = e + 1; }
         else if (s[i] === '-' && s[i + 1] === '>' && /[A-Za-z_]/.test(s[i + 2] || '')) { const m2 = /^->([A-Za-z_]\w*)/.exec(s.slice(i)); node = { k: 'prop', o: node, n: m2[1] }; i += m2[0].length; }
         parts.push(node); continue;
       }
@@ -888,7 +888,7 @@ function run(code, o = {}) {
     htmlspecialchars: a => toStr(a[0].v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;'), htmlentities: a => BUILTIN.htmlspecialchars(a),
     strip_tags: a => toStr(a[0].v).replace(/<[^>]*>/g, ''), addslashes: a => escStr(toStr(a[0].v)), stripslashes: a => toStr(a[0].v).replace(/\\(.)/g, '$1'),
     sprintf: a => sprintf(toStr(a[0].v), A(a.slice(1))), printf: a => { const s = sprintf(toStr(a[0].v), A(a.slice(1))); echo(s); return s.length; }, number_format: a => { const n = numOf(toNum(a[0].v)); const d = a[1] ? numOf(a[1].v) : 0; const dp = a[2] ? toStr(a[2].v) : '.'; const ts = a[3] ? toStr(a[3].v) : ','; const s = (Math.round(Math.abs(n) * 10 ** d + 1e-9) / 10 ** d).toFixed(d); const [i, f] = s.split('.'); return (n < 0 && +s !== 0 ? '-' : '') + i.replace(/\B(?=(\d{3})+(?!\d))/g, ts) + (f ? dp + f : ''); },
-    count: a => { const v = a[0].v; if (v instanceof PArr) return v.size; if (v instanceof PObj && v.cls === 'mysqli_result') return v.r.rows.length; throw fatal(`Uncaught TypeError: count(): Argument #1 ($value) must be of type Countable|array, ${typeName(v)} given`); }, sizeof: a => BUILTIN.count(a),
+    count: a => { const v = a[0].v; if (v instanceof PArr) { if (a[1] && numOf(a[1].v) === 1) { const rc = x => x.vals().reduce((n, y) => n + 1 + (y instanceof PArr ? rc(y) : 0), 0); return rc(v); } return v.size; } if (v instanceof PObj && v.cls === 'mysqli_result') return v.r.rows.length; throw fatal(`Uncaught TypeError: count(): Argument #1 ($value) must be of type Countable|array, ${typeName(v)} given`); }, sizeof: a => BUILTIN.count(a),
     in_array: a => (a[1].v instanceof PArr ? a[1].v.vals().some(x => (a[2] && truthy(a[2].v) ? strictEq(x, a[0].v) : looseEq(x, a[0].v))) : false),
     array_search: a => { const arr = a[1].v; for (const k of arr.keys()) if (looseEq(arr.get(k), a[0].v)) return k; return false; },
     array_keys: a => PArr.from(a[0].v.keys()), array_values: a => PArr.from(a[0].v.vals()), array_key_exists: a => a[1].v instanceof PArr && a[1].v.has(a[0].v), key_exists: a => BUILTIN.array_key_exists(a),
